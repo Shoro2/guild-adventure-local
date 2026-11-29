@@ -28,7 +28,22 @@ switch ($Action)
         if (-not $NoUpdateCheck -and (Invoke-GaUpdateCheck $inst)) { return }
         Write-Step 'Starting Guild Adventure'
         Start-GaDatabase $inst
+        # Clear stale or manual realmlist flags (e.g. flag 1/3 left if worldserver stopped during startup, or a manual
+        # flag 8 workaround) before authserver starts; otherwise authserver ORs REALM_FLAG_OFFLINE (bit 2) onto bit 1
+        # -> flag 3, which excludes the realm and makes authserver quit with "No valid realms specified".
+        $worldWasRunning = [bool](Get-GaProcess $inst 'worldserver')
+        $authWasRunning = [bool](Get-GaProcess $inst 'authserver')
+        if (-not $worldWasRunning)
+        {
+            Invoke-GaSql $inst 'UPDATE realmlist SET flag = 0 WHERE flag <> 0 AND flag <> 2;' $inst.Db.Auth | Out-Null
+        }
         Start-GaServer $inst 'authserver' $inst.Ports.Auth 60
+        if ($worldWasRunning -and -not $authWasRunning)
+        {
+            # authserver marks every realm OFFLINE on startup; if worldserver is already running (e.g. end of fresh
+            # Install.cmd), clear REALM_FLAG_OFFLINE right away instead of waiting up to UpdateUptimeInterval (10 min).
+            Invoke-GaSql $inst 'UPDATE realmlist SET flag = flag & ~2 WHERE (flag & 2) <> 0;' $inst.Db.Auth | Out-Null
+        }
         Write-Host 'world server: starting (about a minute) ...'
         Start-GaServer $inst 'worldserver' $inst.Ports.World 900
         Write-Host "running: login 127.0.0.1:$($inst.Ports.Auth), world 127.0.0.1:$($inst.Ports.World)"
