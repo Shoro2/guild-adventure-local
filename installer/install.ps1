@@ -6,11 +6,13 @@
 # one folder (default: "game" beside this repository). A run that was stopped goes on where it stopped.
 #
 #   .\installer\install.ps1                                  # asks what it needs
-#   .\installer\install.ps1 -Client "D:\WoW 3.3.5a" -Account ME -Password secret
+#   .\installer\install.ps1 -Client "D:\WoW 3.3.5a" -Account ME -Password secret -XpRate 2 -LootRate 2 -GoldRate 2 -RenownRate 1.0
 #
 # Before anything is downloaded it asks whether you already have the server data (the folders dbc, maps, vmaps and
 # mmaps of an AzerothCore server for 3.3.5a); that folder is used where it is and never changed, else the data is
 # extracted from your client. -DataDir <folder> gives the folder without asking, -Extract extracts without asking.
+# It also asks for the XP, loot, gold and renown rates (defaults: 2, 2, 2 and 1.0); pass -XpRate, -LootRate, -GoldRate
+# and -RenownRate to set them without asking. Saved rates are kept across resumes and updates.
 #
 # Options for testing: -Package <server zip> and -MySqlZip <zip> use local files instead of the downloads, -MySqlRoot
 # uses an installed MySQL 8.4 as it is (its own data folder still lies in the install folder).
@@ -25,6 +27,10 @@ param(
     [string] $Password = '',
     [string] $DataDir = '',
     [switch] $Extract,
+    [string] $XpRate = '',
+    [string] $LootRate = '',
+    [string] $GoldRate = '',
+    [string] $RenownRate = '',
     [int] $Threads = 0,
     # Ports to start the search for a free one at (defaults: the game's 3724 and 8085, MySQL's 3306, SOAP 7878).
     [int] $AuthPort = 3724,
@@ -36,6 +42,22 @@ param(
 )
 
 . "$PSScriptRoot\common.ps1"
+
+$cliRates = @{}
+foreach ($pair in @(
+    @('Xp', '-XpRate', $XpRate),
+    @('Loot', '-LootRate', $LootRate),
+    @('Gold', '-GoldRate', $GoldRate),
+    @('Renown', '-RenownRate', $RenownRate)
+))
+{
+    if ($pair[2] -ne '')
+    {
+        $v = ConvertTo-GaRate $pair[2]
+        if ($null -eq $v) { throw "Invalid $($pair[1]) '$($pair[2])': enter a positive number (for example 2 or 0.5)" }
+        $cliRates[$pair[0]] = $v
+    }
+}
 
 if (-not $InstallDir) { $InstallDir = Join-Path $GaRepo 'game' }
 # MySQL and the extractors take their paths in the system's code page: letters outside ASCII in the install folder's
@@ -164,6 +186,33 @@ $ownData = -not $inst.DataDir
 $free = (Get-PSDrive -Name $InstallDir.Substring(0, 1)).Free
 $needFree = if ($ownData -and -not (Test-GaStep $inst 'data')) { 8GB } else { 3GB }
 if ($free -lt $needFree) { throw "The install folder's drive has $([int]($free / 1GB)) GB free; $($needFree / 1GB) GB are needed" }
+
+# --- rates (XP, loot, gold, renown) ----------------------------------------------------------------------------------
+$hasRates = $inst.PSObject.Properties['Rates'] -and $null -ne $inst.Rates
+$isExisting = (Test-GaStep $inst 'world') -or (Test-GaStep $inst 'done')
+if ($hasRates -or $isExisting)
+{
+    $rates = Get-GaRates $inst
+    foreach ($k in $cliRates.Keys) { $rates.$k = $cliRates[$k] }
+    if (-not $hasRates -or $cliRates.Count -gt 0)
+    {
+        $inst | Add-Member -NotePropertyName Rates -NotePropertyValue $rates -Force
+        Save-GaInstall $inst
+    }
+}
+else
+{
+    Write-Step $(if ($cliRates.Count -lt 4) { 'Game rates (press Enter to keep the default)' } else { 'Game rates' })
+    $xp     = if ($cliRates.ContainsKey('Xp'))     { $cliRates['Xp'] }     else { Read-GaRate 'XP rate (kills, quests, exploration, pets)' $GaDefaultRates.Xp }
+    $loot   = if ($cliRates.ContainsKey('Loot'))   { $cliRates['Loot'] }   else { Read-GaRate 'Loot rate (uncommon and better item drops)' $GaDefaultRates.Loot }
+    $gold   = if ($cliRates.ContainsKey('Gold'))   { $cliRates['Gold'] }   else { Read-GaRate 'Gold rate (money drops)' $GaDefaultRates.Gold }
+    $renown = if ($cliRates.ContainsKey('Renown')) { $cliRates['Renown'] } else { Read-GaRate 'Renown rate (guild progression multiplier)' $GaDefaultRates.Renown -Decimal }
+    $rates = [pscustomobject]@{ Xp = $xp; Loot = $loot; Gold = $gold; Renown = $renown }
+    $inst | Add-Member -NotePropertyName Rates -NotePropertyValue $rates -Force
+    Save-GaInstall $inst
+}
+Write-Host ("rates: XP $(Format-GaRate $rates.Xp)x, loot $(Format-GaRate $rates.Loot)x, " +
+    "gold $(Format-GaRate $rates.Gold)x, renown $(Format-GaRate $rates.Renown -Decimal)x")
 
 # --- 3. Visual C++ runtime -------------------------------------------------------------------------------------------
 Write-Step 'Visual C++ runtime'

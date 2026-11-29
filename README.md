@@ -25,7 +25,8 @@ game's code are in `guild-adventure-server`.
 2. Double-click `Install.cmd`.
 3. Choose your client folder (the one with `Wow.exe`).
 4. Say whether you already have server data (see below); if not, the installer extracts it from your client.
-5. Enter an account name and password when asked.
+5. Choose the game rates (XP, loot, gold and renown multipliers) or press Enter to keep the defaults (2, 2, 2 and 1.0).
+6. Enter an account name and password when asked.
 
 The installer then:
 
@@ -46,6 +47,13 @@ of an AzerothCore server for 3.3.5a (a folder with `dbc`, `maps`, `vmaps` and `m
 folder, and nothing is extracted (which saves the hours of the mmaps). The folder is used where it is and is never
 changed; keep it as long as you play. Without the question: `Install.cmd -DataDir "D:\path\to\that\folder"`, or
 `Install.cmd -Extract` to extract from the client.
+
+**Game rates.** During a fresh install the installer asks for four multipliers: XP (`Rate.XP.*`, default `2`), loot
+(`Rate.Drop.Item.*` for uncommon and better drops, default `2`), gold (`Rate.Drop.Money`, default `2`) and renown
+(`GuildAdventure.Renown.Rate`, default `1.0`). Press Enter at any prompt to keep its default, or pass `-XpRate`,
+`-LootRate`, `-GoldRate` and `-RenownRate` to `Install.cmd` to set them without prompts. Your choices are stored in
+`game\guild-adventure.json` and kept across updates; to change them later, re-run `Install.cmd` with the rate
+parameter(s) you want to update (for example `Install.cmd -XpRate 3 -RenownRate 1.5`).
 
 Everything except the addon and the realmlist goes into the folder `game` beside these files. Free ports are chosen if
 the usual ones (3724, 8085, 3306) are taken by something else.

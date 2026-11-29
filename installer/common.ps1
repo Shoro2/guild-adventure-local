@@ -389,6 +389,56 @@ function New-GaAccount($Inst, [string] $User, [string] $Password, [int] $GmLevel
     Write-Host "account created: $user"
 }
 
+# --- rates ----------------------------------------------------------------------------------------------------------
+
+$GaDefaultRates = [ordered]@{ Xp = 2.0; Loot = 2.0; Gold = 2.0; Renown = 1.0 }
+
+function ConvertTo-GaRate([string] $Text)
+{
+    # Positive decimal number using dot notation (invariant culture), or $null.
+    $s = if ($null -eq $Text) { '' } else { $Text.Trim() }
+    if ($s -notmatch '^(?:\d+(?:\.\d+)?|\.\d+)$') { return $null }
+    $v = 0.0
+    if (-not [double]::TryParse($s, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref] $v)) { return $null }
+    if ([double]::IsNaN($v) -or [double]::IsInfinity($v) -or $v -le 0) { return $null }
+    return $v
+}
+
+function Format-GaRate([double] $Value, [switch] $Decimal)
+{
+    $fmt = if ($Decimal) { '0.0#########' } else { '0.##########' }
+    return $Value.ToString($fmt, [Globalization.CultureInfo]::InvariantCulture)
+}
+
+function Get-GaRates($Inst)
+{
+    $r = [ordered]@{}
+    foreach ($k in $GaDefaultRates.Keys)
+    {
+        $val = $GaDefaultRates[$k]
+        if ($Inst -and $Inst.PSObject.Properties['Rates'] -and $Inst.Rates -and $Inst.Rates.PSObject.Properties[$k])
+        {
+            $parsed = ConvertTo-GaRate ([Convert]::ToString($Inst.Rates.$k, [Globalization.CultureInfo]::InvariantCulture))
+            if ($null -ne $parsed) { $val = $parsed }
+        }
+        $r[$k] = $val
+    }
+    return [pscustomobject] $r
+}
+
+function Read-GaRate([string] $Prompt, [double] $Default, [switch] $Decimal)
+{
+    $defText = Format-GaRate $Default -Decimal:$Decimal
+    while ($true)
+    {
+        $raw = Read-Host "$Prompt [Enter for $defText]"
+        if (-not $raw -or -not $raw.Trim()) { return $Default }
+        $v = ConvertTo-GaRate $raw
+        if ($null -ne $v) { return $v }
+        Write-Host '  enter a positive number, for example 1, 2 or 0.5 (use a dot for decimals)' -ForegroundColor Yellow
+    }
+}
+
 # --- server configs -------------------------------------------------------------------------------------------------
 
 function Set-ConfValue([string] $Text, [string] $Key, [string] $Value)
@@ -424,6 +474,11 @@ function Write-GaConfigs($Inst)
     New-Item -ItemType Directory -Force $logs | Out-Null
     $source = & $fwd (Join-Path $server 'source')
     $mysqlExe = & $fwd (Join-Path (Get-MySqlBin $Inst) 'mysql.exe')
+    $rates = Get-GaRates $Inst
+    $xpRate = Format-GaRate $rates.Xp
+    $lootRate = Format-GaRate $rates.Loot
+    $goldRate = Format-GaRate $rates.Gold
+    $renownRate = Format-GaRate $rates.Renown -Decimal
 
     Write-Conf (Join-Path $configs 'authserver.conf.dist') (Join-Path $configs 'authserver.conf') @{
         'RealmServerPort'         = "$($Inst.Ports.Auth)"
@@ -450,18 +505,18 @@ function Write-GaConfigs($Inst)
         'SOAP.IP'                 = & $q '127.0.0.1'
         'SOAP.Port'               = "$($Inst.Ports.Soap)"
         'MaxPlayerLevel'          = '60'
-        'Rate.XP.Kill'            = '2'
-        'Rate.XP.Quest'           = '2'
-        'Rate.XP.Quest.DF'        = '2'
-        'Rate.XP.Explore'         = '2'
-        'Rate.XP.Pet'             = '2'
-        'Rate.Drop.Item.Uncommon' = '2'
-        'Rate.Drop.Item.Rare'     = '2'
-        'Rate.Drop.Item.Epic'     = '2'
-        'Rate.Drop.Item.Legendary' = '2'
-        'Rate.Drop.Item.Artifact' = '2'
-        'Rate.Drop.Item.Referenced' = '2'
-        'Rate.Drop.Money'         = '2'
+        'Rate.XP.Kill'            = $xpRate
+        'Rate.XP.Quest'           = $xpRate
+        'Rate.XP.Quest.DF'        = $xpRate
+        'Rate.XP.Explore'         = $xpRate
+        'Rate.XP.Pet'             = $xpRate
+        'Rate.Drop.Item.Uncommon' = $lootRate
+        'Rate.Drop.Item.Rare'     = $lootRate
+        'Rate.Drop.Item.Epic'     = $lootRate
+        'Rate.Drop.Item.Legendary' = $lootRate
+        'Rate.Drop.Item.Artifact' = $lootRate
+        'Rate.Drop.Item.Referenced' = $lootRate
+        'Rate.Drop.Money'         = $goldRate
         'Rate.Creature.Aggro'     = '0.5'
         'Death.SicknessLevel'     = '81'
         'SkipCinematics'          = '1'
@@ -507,7 +562,9 @@ function Write-GaConfigs($Inst)
         'Playerbots.AutoPickTalentsForPlayerControlledBots' = '0'
         'Playerbots.RandomBotTalk'                    = '0'
     }
-    Write-Conf (Join-Path $mods 'mod_guild_adventure.conf.dist') (Join-Path $mods 'mod_guild_adventure.conf') @{}
+    Write-Conf (Join-Path $mods 'mod_guild_adventure.conf.dist') (Join-Path $mods 'mod_guild_adventure.conf') @{
+        'GuildAdventure.Renown.Rate' = $renownRate
+    }
     $ah = Join-Path $mods 'mod_ahbot.conf.dist'
     if (Test-Path $ah)
     {
