@@ -567,9 +567,14 @@ function Write-GaConfigs($Inst)
         'Playerbots.AutoPickTalentsForPlayerControlledBots' = '0'
         'Playerbots.RandomBotTalk'                    = '0'
     }
-    Write-Conf (Join-Path $mods 'mod_guild_adventure.conf.dist') (Join-Path $mods 'mod_guild_adventure.conf') @{
+    $gaSettings = @{
         'GuildAdventure.Renown.Rate' = $renownRate
     }
+    if ($Inst.PSObject.Properties['Client'] -and $Inst.Client)
+    {
+        $gaSettings['GuildAdventure.BugReport.ScreenshotsDir'] = & $q (& $fwd (Join-Path $Inst.Client 'Screenshots'))
+    }
+    Write-Conf (Join-Path $mods 'mod_guild_adventure.conf.dist') (Join-Path $mods 'mod_guild_adventure.conf') $gaSettings
     $ah = Join-Path $mods 'mod_ahbot.conf.dist'
     if (Test-Path $ah)
     {
