@@ -271,15 +271,20 @@ Save-GaInstall $inst
 Write-MySqlFiles $inst
 if (-not (Test-GaStep $inst 'mysql'))
 {
-    # A mysqld of this installation left from a run that stopped holds the data folder: end it first.
-    Get-Process mysqld -ErrorAction SilentlyContinue | Where-Object {
-        $path = ''; try { $path = $_.Path } catch { }
-        $path -and $path.StartsWith((Get-MySqlBin $inst), [StringComparison]::OrdinalIgnoreCase)
-    } | ForEach-Object { Write-Host "ending MySQL left from before (process $($_.Id))"; Stop-Process -Id $_.Id -Force; $_.WaitForExit(30000) | Out-Null }
+    # A mysqld of this installation left from a run that stopped holds the data folder: end only our instance.
+    $ini = Join-Path $InstallDir 'db\my.ini'
+    $iniFwd = $ini -replace '\\', '/'
+    Get-CimInstance Win32_Process -Filter "Name='mysqld.exe'" -ErrorAction SilentlyContinue | Where-Object {
+        $_.CommandLine -and ($_.CommandLine.IndexOf($ini, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or
+            $_.CommandLine.IndexOf($iniFwd, [StringComparison]::OrdinalIgnoreCase) -ge 0)
+    } | ForEach-Object {
+        Write-Host "ending MySQL left from before (process $($_.ProcessId))"
+        $proc = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue
+        if ($proc) { Stop-Process -Id $proc.Id -Force; $proc.WaitForExit(30000) | Out-Null }
+    }
     $data = Join-Path $InstallDir 'db\data'
     if (Test-Path $data) { Remove-Item -Recurse -Force $data }
     $mysqld = Join-Path (Get-MySqlBin $inst) 'mysqld.exe'
-    $ini = Join-Path $InstallDir 'db\my.ini'
     & $mysqld "--defaults-file=$ini" --initialize-insecure 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0)
     {

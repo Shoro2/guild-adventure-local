@@ -345,10 +345,13 @@ function Start-GaDatabase($Inst)
 function Stop-GaDatabase($Inst)
 {
     if (Test-PortFree $Inst.Ports.Db) { return }
+    $owner = Get-PortOwner $Inst.Ports.Db
     $admin = Join-Path (Get-MySqlBin $Inst) 'mysqladmin.exe'
     & $admin "--defaults-extra-file=$(Join-Path $Inst.Dir 'db\client.cnf')" shutdown 2>&1 | Out-Null
     $deadline = (Get-Date).AddSeconds(60)
     while (-not (Test-PortFree $Inst.Ports.Db) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+    # Wait for mysqld.exe to finish flushing and release ibdata1 after closing its listen socket.
+    if ($owner) { try { $owner.WaitForExit(60000) | Out-Null } catch { } }
 }
 
 # --- accounts (SRP6, as AzerothCore's own account create) -----------------------------------------------------------
