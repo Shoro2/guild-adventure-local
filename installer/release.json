@@ -1,9 +1,9 @@
 {
-  "version": "0.2.2",
+  "version": "0.2.3",
   "server": {
-    "file": "guild-adventure-server-win64-0.2.2.zip",
-    "url": "https://github.com/Shoro2/guild-adventure-server/releases/download/v0.2.2/guild-adventure-server-win64-0.2.2.zip",
-    "sha256": "0D1CF7785DC0168B8E8F8B1D268D03FB365DB37FF3C16F93FC1E785E6B45840D"
+    "file": "guild-adventure-server-win64-0.2.3.zip",
+    "url": "https://github.com/Shoro2/guild-adventure-server/releases/download/v0.2.3/guild-adventure-server-win64-0.2.3.zip",
+    "sha256": "77ED1A8F7FF48317DCFC816AA27209F10B89EE6E5957BD0DF012F34D20BEB694"
   },
   "mysql": {
     "file": "mysql-8.4.5-winx64.zip",
