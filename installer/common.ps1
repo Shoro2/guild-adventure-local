@@ -568,6 +568,7 @@ function Write-GaConfigs($Inst)
         'Playerbots.SummonWhenGroup'                  = '0'
         'Playerbots.EnableFishingWithMaster'          = '0'
         'Playerbots.AutoPickTalentsForPlayerControlledBots' = '0'
+        'Playerbots.AltMaintenanceGlyphs'                   = '0'
         'Playerbots.RandomBotTalk'                    = '0'
     }
     $gaSettings = @{
